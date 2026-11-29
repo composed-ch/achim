@@ -3,6 +3,7 @@ package achim
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/composed-ch/goset"
 	v3 "github.com/exoscale/egoscale/v3"
@@ -62,7 +63,9 @@ func SyncRecords(ctx context.Context, domain string) error {
 	}
 	required := make([]DNSEntry, 0)
 	for _, instance := range instances.Instances {
-		required = append(required, DNSEntry{Name: instance.Name, Content: instance.PublicIP.String()})
+		subdomain := strings.ReplaceAll(instance.Name, "_", "-")
+		subdomain = strings.ReplaceAll(subdomain, ".", "-")
+		required = append(required, DNSEntry{Name: subdomain, Content: instance.PublicIP.String()})
 	}
 	existingSet := goset.From(existing)
 	requiredSet := goset.From(required)
