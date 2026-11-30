@@ -288,7 +288,7 @@ func ExportInstanceOverview(ctx context.Context, by, file string) error {
 		Entries:   entries,
 		Selection: by,
 	}
-	return templates.Output[templates.OverviewData](overviewData, "overview", file)
+	return templates.Output(overviewData, "overview", file)
 }
 
 func ProbeInstances(ctx context.Context, by, suffix, domain string, secure bool, port uint16) error {
