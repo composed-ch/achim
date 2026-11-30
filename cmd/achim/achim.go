@@ -390,7 +390,7 @@ func main() {
 							&cli.BoolFlag{
 								Name:    "secure",
 								Usage:   "whether or not to use TLS (HTTPS)",
-								Aliases: []string{"h"},
+								Aliases: []string{"t"},
 							},
 							&cli.StringFlag{
 								Name:    "domain",
