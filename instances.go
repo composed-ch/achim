@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/composed-ch/achim/concurrent"
 	"github.com/composed-ch/achim/labels"
@@ -316,25 +317,44 @@ func ProbeInstances(ctx context.Context, by, suffix, domain string, secure bool,
 			reverseDNS[record.Content] = record.Name
 		}
 	}
-	for _, instance := range instances {
+	type Identifier struct {
+		Owner string
+		URL   string
+	}
+	urls := make([]*Identifier, len(instances))
+	for i, instance := range instances {
 		proto := "http"
 		if secure {
 			proto = "https"
 		}
-		var url string
+		var url, host string
 		if subdomain, ok := reverseDNS[instance.PublicIP.String()]; ok {
-			url = fmt.Sprintf("%s://%s.%s/%s", proto, subdomain, domain, suffix)
+			host = fmt.Sprintf("%s.%s", subdomain, domain)
+			url = fmt.Sprintf("%s://%s/%s", proto, host, suffix)
 		} else if port > 0 {
+			host = instance.PublicIP.String()
 			url = fmt.Sprintf("%s://%s:%d/%s", proto, instance.PublicIP, port, suffix)
 		} else {
+			host = instance.PublicIP.String()
 			url = fmt.Sprintf("%s://%s/%s", proto, instance.PublicIP, suffix)
 		}
-		res, err := http.Get(url)
+		urls[i] = &Identifier{Owner: instance.Labels["owner"], URL: url}
+	}
+	fetcher := func(id *Identifier) (int, error) {
+		client := http.Client{Timeout: time.Second}
+		res, err := client.Get(id.URL)
 		if err != nil {
-			fmt.Printf("%-32s GET %-50s\tERR\n", instance.Name, url)
+			return 0, fmt.Errorf("GET %s: %v", id.URL, err)
+		}
+		return res.StatusCode, nil
+	}
+	results := concurrent.Fetch(fetcher, urls)
+	for _, result := range results {
+		if result.Err != nil {
+			fmt.Printf("%-32s GET %-60s\tERR\n", result.Req.Owner, result.Req.URL)
 			continue
 		}
-		fmt.Printf("%-32s GET %-50s\t%d\n", instance.Name, url, res.StatusCode)
+		fmt.Printf("%-32s GET %-60s\t%d\n", result.Req.Owner, result.Req.URL, result.Res)
 	}
 	return nil
 }
