@@ -66,6 +66,10 @@ func ParseGroupFile(yamlPath string) (*Group, error) {
 
 func CreateGroup(ctx context.Context, params NewGroupParams) error {
 	group, err := ParseGroupFile(params.GroupFile)
+	for i, user := range group.Users {
+		user.Name = strings.ReplaceAll(user.Name, "_", "-")
+		group.Users[i] = user
+	}
 	if err != nil {
 		return fmt.Errorf("parse group file at %s: %w", params.GroupFile, err)
 	}
