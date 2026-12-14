@@ -36,10 +36,10 @@ func (p *NewInstanceGroupParam) Compile(ctx context.Context) (*InstanceGroup, er
 	for _, i := range existingInstances {
 		existingNames[i.Name] = struct{}{}
 	}
-	missingNames := make([]string, 0)
-	for required := range p.Names {
-		if _, ok := existingNames[required]; !ok {
-			missingNames = append(missingNames, required)
+	missingNames := make(map[string]User)
+	for name, user := range p.Names {
+		if _, ok := existingNames[user.Hostname()]; !ok {
+			missingNames[name] = user
 		}
 	}
 	template, err := GetTemplateByName(ctx, p.Image)
@@ -64,7 +64,7 @@ func (p *NewInstanceGroupParam) Compile(ctx context.Context) (*InstanceGroup, er
 		if err != nil {
 			return nil, fmt.Errorf("parse cloud init file: %w", err)
 		}
-		for _, name := range missingNames {
+		for name := range missingNames {
 			if user, ok := p.Names[name]; ok {
 				buf := bytes.NewBufferString("")
 				err := cloudInitTmpl.Execute(buf, user)
@@ -76,7 +76,7 @@ func (p *NewInstanceGroupParam) Compile(ctx context.Context) (*InstanceGroup, er
 		}
 	}
 	return &InstanceGroup{
-		Names:         missingNames,
+		Owners:        missingNames,
 		Key:           sshKey,
 		Autostart:     p.Autostart,
 		Template:      template,
@@ -88,7 +88,7 @@ func (p *NewInstanceGroupParam) Compile(ctx context.Context) (*InstanceGroup, er
 }
 
 type InstanceGroup struct {
-	Names         []string
+	Owners        map[string]User
 	Key           *v3.SSHKey
 	Autostart     bool
 	Template      *v3.Template
@@ -100,8 +100,8 @@ type InstanceGroup struct {
 
 func (p *InstanceGroup) Create(ctx context.Context) error {
 	exo := ctx.Value("exo").(*v3.Client)
-	for _, name := range p.Names {
-		genericLabels := map[string]string{"name": name, "owner": name}
+	for name, user := range p.Owners {
+		genericLabels := map[string]string{"name": user.Hostname(), "owner": name}
 		userData, ok := p.CloudInitData[name]
 		if len(p.CloudInitData) > 0 && !ok {
 			return fmt.Errorf("missing cloud init data for user")
@@ -112,7 +112,7 @@ func (p *InstanceGroup) Create(ctx context.Context) error {
 			DiskSize:     p.DiskSizeGB,
 			InstanceType: p.InstanceType,
 			Labels:       labels.MergeMaps(labels.AsMap(p.Labels), genericLabels),
-			Name:         name,
+			Name:         user.Hostname(),
 			SSHKey:       p.Key,
 			Template:     p.Template,
 			UserData:     userDataBase64,
@@ -120,7 +120,7 @@ func (p *InstanceGroup) Create(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("create instance: %w", err)
 		} else {
-			fmt.Printf("created instance %s (size: %s, image: %s)\n", name, p.InstanceType.Size, p.Template.Name)
+			fmt.Printf("created instance %s (size: %s, image: %s)\n", user.Hostname(), p.InstanceType.Size, p.Template.Name)
 		}
 	}
 	return nil

@@ -18,6 +18,12 @@ type User struct {
 	SSHKey string `yaml:"ssh-key"`
 }
 
+func (u *User) Hostname() string {
+	hostname := strings.ReplaceAll(u.Name, ".", "-")
+	hostname = strings.ReplaceAll(u.Name, "_", "-")
+	return hostname
+}
+
 type Group struct {
 	Name  string `yaml:"name"`
 	Users []User `yaml:"users"`
@@ -66,10 +72,6 @@ func ParseGroupFile(yamlPath string) (*Group, error) {
 
 func CreateGroup(ctx context.Context, params NewGroupParams) error {
 	group, err := ParseGroupFile(params.GroupFile)
-	for i, user := range group.Users {
-		user.Name = strings.ReplaceAll(user.Name, "_", "-")
-		group.Users[i] = user
-	}
 	if err != nil {
 		return fmt.Errorf("parse group file at %s: %w", params.GroupFile, err)
 	}
@@ -147,7 +149,7 @@ func ExportPlaybook(ctx context.Context, groupfile, playbookPath string) error {
 	for i, user := range group.Users {
 		play := Play{
 			Become: true,
-			Hosts:  user.Name,
+			Hosts:  user.Hostname(),
 			Name:   fmt.Sprintf("User Setup for %s", user.Name),
 			Tasks: []Task{
 				{
